@@ -1,0 +1,6 @@
+{
+  "name": "AdvocateDiary",
+  "description": "Offline-first legal practice manager for advocates to track court cases, daily cause lists, hearing timelines, client records, legal documents, and case fees.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
