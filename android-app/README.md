@@ -16,7 +16,11 @@ Offline-first Android application for advocates and lawyers to manage daily caus
 - Release signing credentials are read solely from environment variables (`KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and never committed to source control.
 
 ## Build, Test & Release Commands
-Run inside `android-app/` (requires JDK 17, Gradle, and Android SDK 35):
+Open `android-app/` directly in Android Studio (**File → Open → `android-app`**), or run inside `android-app/` (requires JDK 17+, Gradle 9.1.0, AGP 9.0.1, and Android SDK 37):
+
+- Uses AGP 9 built-in Kotlin (no `org.jetbrains.kotlin.android` plugin) and `compileSdk { version = release(37) }`.
+- Uses `minSdk = 24` with `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs`) so `java.time.*` APIs work on Android 7.0+.
+- Uses `android.r8.gradual.support=true` in `gradle.properties` for the `release { optimization { ... } }` block.
 
 ```bash
 # Build Debug APK
