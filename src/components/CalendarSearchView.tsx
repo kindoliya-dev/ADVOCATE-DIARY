@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   FileUp,
   Plus,
   RefreshCw,
@@ -25,25 +26,33 @@ const ALL_STAGES: CaseStage[] = [
 interface CalendarSearchViewProps {
   mode: 'cases' | 'calendar';
   cases: LegalCase[];
+  initialStageFilter?: CaseStage | 'ALL';
   onOpenCase: (caseId: string) => void;
   onAddCase: () => void;
   onOpenEcourtsImport: () => void;
   onOpenEcourtsUpdate: () => void;
+  onDownloadPdfForDate: (dateIso: string) => void;
 }
 
 export const CalendarSearchView: React.FC<CalendarSearchViewProps> = ({
   mode,
   cases,
+  initialStageFilter = 'ALL',
   onOpenCase,
   onAddCase,
   onOpenEcourtsImport,
   onOpenEcourtsUpdate,
+  onDownloadPdfForDate,
 }) => {
   const todayIso = getTodayIso();
   const [query, setQuery] = useState('');
   const [courtFilter, setCourtFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<CaseStatus | 'ALL'>('ALL');
-  const [stageFilter, setStageFilter] = useState<CaseStage | 'ALL'>('ALL');
+  const [stageFilter, setStageFilter] = useState<CaseStage | 'ALL'>(initialStageFilter);
+
+  useEffect(() => {
+    setStageFilter(initialStageFilter);
+  }, [initialStageFilter]);
 
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -264,9 +273,19 @@ export const CalendarSearchView: React.FC<CalendarSearchViewProps> = ({
                   {formatDateShort(selectedDate)}
                 </h3>
               </div>
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                {selectedDayCases.length} Matters
-              </span>
+              <div className="flex flex-col items-end gap-1.5">
+                <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                  {selectedDayCases.length} Matters
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDownloadPdfForDate(selectedDate)}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#f47c08] hover:bg-[#dc6e04] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  PDF
+                </button>
+              </div>
             </div>
 
             {selectedDayCases.length === 0 ? (

@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Bell,
   Briefcase,
   CalendarDays,
   Code2,
   DatabaseBackup,
+  FileText,
   Gavel,
+  Home,
+  Menu,
   Moon,
+  MoreHorizontal,
   Plus,
-  Scale,
+  RefreshCw,
   Sun,
 } from 'lucide-react';
 import {
@@ -34,6 +39,14 @@ import {
   ReminderSettings,
 } from './types/legal';
 import { getTodayIso, getTomorrowIso } from './utils/dateUtils';
+import {
+  getHeaderGreeting,
+  getSplashGreeting,
+  getStoredUserName,
+  saveStoredUserName,
+} from './utils/userProfile';
+import { downloadDailyDiaryPdf } from './utils/diaryPdf';
+import { HomeColorfulMenu } from './components/HomeColorfulMenu';
 import { DashboardCauseList } from './components/DashboardCauseList';
 import { CalendarSearchView } from './components/CalendarSearchView';
 import { CaseDetailView } from './components/CaseDetailView';
@@ -44,19 +57,48 @@ import { AndroidCodeView } from './components/AndroidCodeView';
 import { EcourtsImportModal } from './components/EcourtsImportModal';
 import { EcourtsUpdateModal } from './components/EcourtsUpdateModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { SplashScreen } from './components/SplashScreen';
+import { NamePromptModal } from './components/NamePromptModal';
+import { PdfReportsModal } from './components/PdfReportsModal';
+import { ImportAddChoiceModal } from './components/ImportAddChoiceModal';
+import { ProfileSettingsModal } from './components/ProfileSettingsModal';
 
-type NavDestination = 'dashboard' | 'cases' | 'calendar' | 'backup' | 'android';
+type NavDestination =
+  | 'home'
+  | 'causelist'
+  | 'cases'
+  | 'calendar'
+  | 'backup'
+  | 'android';
+
+const BRAND_LOGO_SRC =
+  '/assets/aistudio/_Pngtree_justice_scales_lawyer_logo_scales_5097989_8d2f27fc.png';
 
 export default function App() {
+  const [userName, setUserName] = useState<string>(() => getStoredUserName());
+  const [showSplash, setShowSplash] = useState(true);
+  const [showNamePrompt, setShowNamePrompt] = useState(false);
+  const [isFirstTimePrompt, setIsFirstTimePrompt] = useState(false);
+
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+    if (!getStoredUserName()) {
+      setIsFirstTimePrompt(true);
+      setShowNamePrompt(true);
+    }
+  }, []);
+
   const [loading, setLoading] = useState(true);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('advocate_diary_theme');
     if (saved === 'dark') return true;
     if (saved === 'light') return false;
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    return false;
   });
 
-  const [destination, setDestination] = useState<NavDestination>('dashboard');
+  const [destination, setDestination] = useState<NavDestination>('home');
+  const [causeListTab, setCauseListTab] = useState<'today' | 'tomorrow' | 'overdue'>('today');
+  const [casesStageFilter, setCasesStageFilter] = useState<CaseStage | 'ALL'>('ALL');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
   const [cases, setCases] = useState<LegalCase[]>([]);
@@ -73,6 +115,9 @@ export default function App() {
   const [showCaseForm, setShowCaseForm] = useState(false);
   const [showEcourtsImport, setShowEcourtsImport] = useState(false);
   const [showEcourtsUpdate, setShowEcourtsUpdate] = useState(false);
+  const [showPdfReports, setShowPdfReports] = useState(false);
+  const [showImportAddChoice, setShowImportAddChoice] = useState(false);
+  const [showProfileSettings, setShowProfileSettings] = useState(false);
   const [ecourtsUpdateTarget, setEcourtsUpdateTarget] =
     useState<LegalCase | null>(null);
   const [ecourtsStatusMessage, setEcourtsStatusMessage] = useState('');
@@ -158,6 +203,28 @@ export default function App() {
     const timer = setInterval(checkReminder, 60_000);
     return () => clearInterval(timer);
   }, [loading, reminderSettings, cases]);
+
+  const handleSaveName = (name: string) => {
+    const saved = saveStoredUserName(name);
+    setUserName(saved);
+    setShowNamePrompt(false);
+    setIsFirstTimePrompt(false);
+  };
+
+  const handleDownloadPdfForDate = useCallback(
+    (dateIso: string) => {
+      const res = downloadDailyDiaryPdf({
+        dateIso,
+        cases,
+        hearings,
+        advocateName: userName,
+      });
+      setEcourtsStatusMessage(
+        `Downloaded ${res.fileName} (${res.count} case${res.count === 1 ? '' : 's'}).`
+      );
+    },
+    [cases, hearings, userName]
+  );
 
   const handleSaveCase = async (record: LegalCase) => {
     await saveCaseRecord(record);
@@ -284,75 +351,67 @@ export default function App() {
     ? cases.find((c) => c.id === selectedCaseId) ?? null
     : null;
 
-  const navItems: Array<{
-    id: NavDestination;
+  const sidebarItems: Array<{
+    id: NavDestination | 'reports';
     label: string;
-    shortLabel: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    {
-      id: 'dashboard',
-      label: 'Daily Cause List',
-      shortLabel: 'Cause List',
-      icon: Gavel,
-    },
-    {
-      id: 'cases',
-      label: 'All Cases & Search',
-      shortLabel: 'Cases',
-      icon: Briefcase,
-    },
-    {
-      id: 'calendar',
-      label: 'Hearing Calendar',
-      shortLabel: 'Calendar',
-      icon: CalendarDays,
-    },
-    {
-      id: 'backup',
-      label: 'Backup & Reminders',
-      shortLabel: 'Backup',
-      icon: DatabaseBackup,
-    },
-    {
-      id: 'android',
-      label: 'Android Kotlin Code',
-      shortLabel: 'Kotlin',
-      icon: Code2,
-    },
+    { id: 'home', label: 'Home Menu', icon: Home },
+    { id: 'causelist', label: 'Cause List', icon: Gavel },
+    { id: 'cases', label: 'My Cases', icon: Briefcase },
+    { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+    { id: 'reports', label: 'Reports (PDF)', icon: FileText },
+    { id: 'backup', label: 'Backup & Sync', icon: DatabaseBackup },
+    { id: 'android', label: 'Android Kotlin Code', icon: Code2 },
   ];
 
   const handleSelectNav = (dest: NavDestination) => {
     setSelectedCaseId(null);
+    if (dest === 'cases') setCasesStageFilter('ALL');
     setDestination(dest);
   };
 
+  const tomorrowCount = cases.filter(
+    (c) => c.status === 'Active' && c.nextHearingDate === getTomorrowIso()
+  ).length;
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#07101f] text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen bg-[#f4f7fb] dark:bg-[#07101f] text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1b33]">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="w-8 h-8 rounded-lg bg-[#0c1b33] dark:bg-amber-500 text-amber-400 dark:text-[#07101f] flex items-center justify-center shrink-0">
-            <Scale className="w-4 h-4" />
+        <div className="h-16 px-5 flex items-center gap-2.5 bg-[#0a5cc7] dark:bg-[#0c2d5c] text-white">
+          <div className="w-9 h-9 rounded-full bg-white p-1 flex items-center justify-center shrink-0 shadow-xs">
+            <img
+              src={BRAND_LOGO_SRC}
+              alt="AdvocateDiary Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+          <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
             AdvocateDiary
           </span>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
-          {navItems.map((item) => {
+          {sidebarItems.map((item) => {
             const Icon = item.icon;
-            const active = !selectedCase && destination === item.id;
+            const active =
+              item.id !== 'reports' && !selectedCase && destination === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectNav(item.id)}
+                onClick={() => {
+                  if (item.id === 'reports') {
+                    setShowPdfReports(true);
+                  } else {
+                    handleSelectNav(item.id);
+                  }
+                }}
                 className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#0c1b33] text-white dark:bg-amber-500 dark:text-[#07101f] font-semibold'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#13284a]'
+                    ? 'bg-[#0a5cc7] text-white font-semibold shadow-xs'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-[#13284a]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -381,50 +440,96 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Top Bar (Desktop & Mobile) */}
-        <header className="sticky top-0 z-30 h-14 sm:h-16 px-4 sm:px-6 bg-white/90 dark:bg-[#0c1b33]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="lg:hidden w-7 h-7 rounded-lg bg-[#0c1b33] dark:bg-amber-500 text-amber-400 dark:text-[#07101f] flex items-center justify-center shrink-0">
-              <Scale className="w-3.5 h-3.5" />
-            </div>
-            <span className="lg:hidden font-display text-base font-bold text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-              AdvocateDiary
-            </span>
-            <span className="hidden lg:inline text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
-              {selectedCase
-                ? `Cases / ${selectedCase.caseTitle}`
-                : navItems.find((i) => i.id === destination)?.label}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="lg:hidden">
-              <PWAInstallButton compact />
-            </div>
-
+        {/* Vibrant Royal Blue Header Bar (matches attached image) */}
+        <header className="sticky top-0 z-30 bg-[#0a5cc7] dark:bg-[#0c2d5c] text-white shadow-sm">
+          <div className="h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
+            {/* Left: Profile menu button */}
             <button
               type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Toggle dark mode"
+              onClick={() => setShowProfileSettings(true)}
+              className="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-2 rounded-xl hover:bg-white/15 transition-colors shrink-0"
+              aria-label="Open profile and settings"
             >
-              {darkMode ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
+              <Menu className="w-5 h-5" />
+              <span className="text-[10px] font-medium leading-none mt-0.5">
+                Profile
+              </span>
             </button>
 
+            {/* Center: Brand mark matching reference screenshot */}
+            <button
+              type="button"
+              onClick={() => handleSelectNav('home')}
+              className="flex items-center gap-2.5 sm:gap-3 min-w-0"
+            >
+              <span className="font-display text-sm sm:text-lg font-bold tracking-wide uppercase whitespace-nowrap">
+                Advocate
+              </span>
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white p-1 ring-2 ring-white/70 shadow-sm flex items-center justify-center shrink-0">
+                <img
+                  src={BRAND_LOGO_SRC}
+                  alt="Justice Scales Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <span className="font-display text-sm sm:text-lg font-bold tracking-wide uppercase whitespace-nowrap">
+                Diary
+              </span>
+            </button>
+
+            {/* Right: Notification Bell & desktop Add Case */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSelectNav('backup')}
+                className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-white/15 transition-colors"
+                aria-label="Alerts and notifications"
+                title="Alerts & Evening Reminders"
+              >
+                <Bell className="w-5 h-5" />
+                {tomorrowCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f47c08] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {tomorrowCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCase(null);
+                  setShowCaseForm(true);
+                }}
+                className="hidden sm:inline-flex min-h-[38px] px-3.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                Add Case
+              </button>
+            </div>
+          </div>
+
+          {/* Vibrant Orange Greeting Strip with Sync Button (matches attached image) */}
+          <div className="bg-[#f47c08] dark:bg-[#c86206] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => {
-                setEditingCase(null);
-                setShowCaseForm(true);
+                setIsFirstTimePrompt(false);
+                setShowNamePrompt(true);
               }}
-              className="hidden sm:inline-flex min-h-[40px] px-4 py-2 rounded-lg bg-[#0c1b33] dark:bg-amber-500 text-white dark:text-[#07101f] text-xs font-semibold items-center gap-1.5 hover:bg-[#13284a] dark:hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
+              className="text-left text-sm sm:text-base font-semibold text-white truncate hover:underline"
+              title="Tap to edit your name"
             >
-              <Plus className="w-4 h-4" />
-              Add New Case
+              {getHeaderGreeting(userName)}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEcourtsUpdateTarget(null);
+                setShowEcourtsUpdate(true);
+              }}
+              className="min-h-[34px] px-4 py-1 rounded-full bg-white text-[#d96900] hover:bg-amber-50 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Sync
             </button>
           </div>
         </header>
@@ -443,7 +548,7 @@ export default function App() {
           </div>
         )}
 
-        {/* eCourts update feedback banner */}
+        {/* PDF / eCourts feedback banner */}
         {ecourtsStatusMessage && destination !== 'backup' && (
           <div className="mx-4 sm:mx-6 mt-4 rounded-xl border border-emerald-400/50 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-900 dark:text-emerald-200">
             <span>{ecourtsStatusMessage}</span>
@@ -458,19 +563,15 @@ export default function App() {
         )}
 
         {/* Viewport Content */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-10">
           {loading ? (
-            <div className="space-y-4">
-              <div className="h-8 w-48 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((n) => (
-                  <div
-                    key={n}
-                    className="h-24 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse"
-                  />
-                ))}
-              </div>
-              <div className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div
+                  key={n}
+                  className="h-28 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse"
+                />
+              ))}
             </div>
           ) : selectedCase ? (
             <CaseDetailView
@@ -499,25 +600,58 @@ export default function App() {
               onAddDocument={handleAddDocument}
               onDeleteDocument={handleDeleteDocument}
             />
-          ) : destination === 'dashboard' ? (
+          ) : destination === 'home' ? (
+            <HomeColorfulMenu
+              cases={cases}
+              onDownloadTomorrowPdf={() =>
+                handleDownloadPdfForDate(getTomorrowIso())
+              }
+              onDownloadTodayPdf={() => handleDownloadPdfForDate(getTodayIso())}
+              onOpenOrders={() => {
+                setCasesStageFilter('Judgment/Order');
+                setDestination('cases');
+              }}
+              onOpenCalendar={() => setDestination('calendar')}
+              onOpenReports={() => setShowPdfReports(true)}
+              onOpenImportAdd={() => setShowImportAddChoice(true)}
+              onOpenBackup={() => setDestination('backup')}
+              onOpenAlerts={() => setDestination('backup')}
+              onOpenSettings={() => setShowProfileSettings(true)}
+              onOpenAllCases={() => {
+                setCasesStageFilter('ALL');
+                setDestination('cases');
+              }}
+              onOpenCauseList={(tab = 'today') => {
+                setCauseListTab(tab);
+                setDestination('causelist');
+              }}
+              onOpenCase={(id) => setSelectedCaseId(id)}
+            />
+          ) : destination === 'causelist' ? (
             <DashboardCauseList
               cases={cases}
+              initialTab={causeListTab}
               onOpenCase={(id) => setSelectedCaseId(id)}
               onQuickUpdate={(c) => setQuickUpdateTarget(c)}
               onAddCase={() => {
                 setEditingCase(null);
                 setShowCaseForm(true);
               }}
-              onNavigateCases={() => setDestination('cases')}
+              onNavigateCases={() => {
+                setCasesStageFilter('ALL');
+                setDestination('cases');
+              }}
               onOpenEcourtsUpdate={() => {
                 setEcourtsUpdateTarget(null);
                 setShowEcourtsUpdate(true);
               }}
+              onDownloadPdfForDate={handleDownloadPdfForDate}
             />
           ) : destination === 'cases' || destination === 'calendar' ? (
             <CalendarSearchView
               mode={destination}
               cases={cases}
+              initialStageFilter={casesStageFilter}
               onOpenCase={(id) => setSelectedCaseId(id)}
               onAddCase={() => {
                 setEditingCase(null);
@@ -528,6 +662,7 @@ export default function App() {
                 setEcourtsUpdateTarget(null);
                 setShowEcourtsUpdate(true);
               }}
+              onDownloadPdfForDate={handleDownloadPdfForDate}
             />
           ) : destination === 'backup' ? (
             <BackupRemindersView
@@ -548,41 +683,77 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Floating Action Button (FAB) */}
-      {!selectedCase && (
-        <button
-          type="button"
-          onClick={() => {
-            setEditingCase(null);
-            setShowCaseForm(true);
-          }}
-          className="sm:hidden fixed right-4 bottom-20 z-30 w-14 h-14 rounded-2xl bg-[#0c1b33] dark:bg-amber-500 text-white dark:text-[#07101f] shadow-lg flex items-center justify-center active:scale-95 transition-transform"
-          aria-label="Add New Case"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
-      )}
-
-      {/* Mobile Fixed Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#0c1b33]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center">
-        {navItems.map((item) => {
+      {/* Mobile Fixed Bottom Navigation Bar (6 items matching attached screenshot) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white dark:bg-[#0c1b33] border-t border-slate-200 dark:border-slate-800 grid grid-cols-6 items-center shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
+        {[
+          {
+            id: 'home' as const,
+            label: 'Home',
+            icon: Home,
+            active: !selectedCase && destination === 'home',
+            onClick: () => handleSelectNav('home'),
+          },
+          {
+            id: 'calendar' as const,
+            label: 'Calendar',
+            icon: CalendarDays,
+            active: !selectedCase && destination === 'calendar',
+            onClick: () => handleSelectNav('calendar'),
+          },
+          {
+            id: 'causelist' as const,
+            label: 'Cause List',
+            icon: Gavel,
+            active: !selectedCase && destination === 'causelist',
+            onClick: () => {
+              setCauseListTab('today');
+              handleSelectNav('causelist');
+            },
+          },
+          {
+            id: 'cases' as const,
+            label: 'My Cases',
+            icon: Briefcase,
+            active: !selectedCase && destination === 'cases',
+            onClick: () => handleSelectNav('cases'),
+          },
+          {
+            id: 'reports' as const,
+            label: 'Reports',
+            icon: FileText,
+            active: showPdfReports,
+            onClick: () => setShowPdfReports(true),
+          },
+          {
+            id: 'more' as const,
+            label: 'More',
+            icon: MoreHorizontal,
+            active:
+              showProfileSettings ||
+              (!selectedCase &&
+                (destination === 'backup' || destination === 'android')),
+            onClick: () => setShowProfileSettings(true),
+          },
+        ].map((item) => {
           const Icon = item.icon;
-          const active = !selectedCase && destination === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => handleSelectNav(item.id)}
-              className={`h-full flex flex-col items-center justify-center gap-1 transition-colors ${
-                active
-                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
+              onClick={item.onClick}
+              className={`relative h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                item.active
+                  ? 'text-[#0a5cc7] dark:text-sky-400 font-semibold'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               <Icon className="w-5 h-5" />
-              <span className="text-[10px] tracking-tight whitespace-nowrap">
-                {item.shortLabel}
+              <span className="text-[10px] leading-tight whitespace-nowrap">
+                {item.label}
               </span>
+              {item.active && (
+                <span className="w-8 h-0.5 rounded-full bg-[#0a5cc7] dark:bg-sky-400 mt-0.5" />
+              )}
             </button>
           );
         })}
@@ -634,7 +805,67 @@ export default function App() {
         />
       )}
 
+      {showPdfReports && (
+        <PdfReportsModal
+          cases={cases}
+          hearings={hearings}
+          advocateName={userName}
+          onClose={() => setShowPdfReports(false)}
+          onDownloaded={(msg) => setEcourtsStatusMessage(msg)}
+        />
+      )}
+
+      {showImportAddChoice && (
+        <ImportAddChoiceModal
+          onClose={() => setShowImportAddChoice(false)}
+          onAddCase={() => {
+            setEditingCase(null);
+            setShowCaseForm(true);
+          }}
+          onImportEcourts={() => setShowEcourtsImport(true)}
+          onUpdateEcourts={() => {
+            setEcourtsUpdateTarget(null);
+            setShowEcourtsUpdate(true);
+          }}
+        />
+      )}
+
+      {showProfileSettings && (
+        <ProfileSettingsModal
+          userName={userName}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          onEditName={() => {
+            setIsFirstTimePrompt(false);
+            setShowNamePrompt(true);
+          }}
+          onOpenBackup={() => handleSelectNav('backup')}
+          onOpenAndroidCode={() => handleSelectNav('android')}
+          onClose={() => setShowProfileSettings(false)}
+        />
+      )}
+
+      {showNamePrompt && (
+        <NamePromptModal
+          initialName={userName}
+          isFirstTime={isFirstTimePrompt}
+          onSave={handleSaveName}
+          onCancel={() => {
+            setShowNamePrompt(false);
+            setIsFirstTimePrompt(false);
+          }}
+        />
+      )}
+
       <OfflineIndicator />
+
+      {showSplash && (
+        <SplashScreen
+          greeting={getSplashGreeting(userName)}
+          durationMs={3000}
+          onFinish={handleSplashFinish}
+        />
+      )}
     </div>
   );
 }

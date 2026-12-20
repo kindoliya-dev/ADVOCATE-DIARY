@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
   ChevronRight,
+  Download,
   MessageSquare,
   Phone,
   Plus,
@@ -19,26 +20,35 @@ import {
 
 interface DashboardCauseListProps {
   cases: LegalCase[];
+  initialTab?: 'today' | 'tomorrow' | 'overdue';
   onOpenCase: (caseId: string) => void;
   onQuickUpdate: (legalCase: LegalCase) => void;
   onAddCase: () => void;
   onNavigateCases: () => void;
   onOpenEcourtsUpdate: () => void;
+  onDownloadPdfForDate: (dateIso: string) => void;
 }
 
 export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
   cases,
+  initialTab = 'today',
   onOpenCase,
   onQuickUpdate,
   onAddCase,
   onNavigateCases,
   onOpenEcourtsUpdate,
+  onDownloadPdfForDate,
 }) => {
   const todayIso = getTodayIso();
   const tomorrowIso = getTomorrowIso();
-  const [activeTab, setActiveTab] = useState<'today' | 'tomorrow' | 'overdue'>(
-    'today'
+  const [activeTab, setActiveTab] = useState<'today' | 'tomorrow' | 'overdue' | 'custom'>(
+    initialTab
   );
+  const [customDate, setCustomDate] = useState(todayIso);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const activeCases = cases.filter((c) => c.status === 'Active');
   const todayHearings = activeCases.filter(
@@ -50,6 +60,7 @@ export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
   const overdueHearings = activeCases.filter(
     (c) => c.nextHearingDate && c.nextHearingDate < todayIso
   );
+  const customHearings = cases.filter((c) => c.nextHearingDate === customDate);
   const pendingJudgments = activeCases.filter(
     (c) => c.caseStage === 'Judgment/Order'
   );
@@ -59,21 +70,38 @@ export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
       ? todayHearings
       : activeTab === 'tomorrow'
       ? tomorrowHearings
+      : activeTab === 'custom'
+      ? customHearings
       : overdueHearings;
+
+  const pdfDateIso =
+    activeTab === 'tomorrow'
+      ? tomorrowIso
+      : activeTab === 'custom'
+      ? customDate
+      : todayIso;
 
   return (
     <div className="space-y-6">
       {/* Header banner */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-            {formatDateLong(todayIso)}
+          <p className="text-xs font-medium text-[#0a5cc7] dark:text-sky-400">
+            {formatDateLong(pdfDateIso)}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white mt-1">
             Daily Cause List
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => onDownloadPdfForDate(pdfDateIso)}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#f47c08] hover:bg-[#dc6e04] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-xs"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download PDF ({activeTab === 'tomorrow' ? 'Tomorrow' : activeTab === 'custom' ? formatDateShort(customDate) : 'Today'})
+          </button>
           <button
             type="button"
             onClick={onOpenEcourtsUpdate}
@@ -85,7 +113,7 @@ export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
           <button
             type="button"
             onClick={onNavigateCases}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-[#0a5cc7] dark:hover:text-sky-400 transition-colors whitespace-nowrap"
           >
             Browse all {cases.length} cases
             <ArrowRight className="w-4 h-4" />
@@ -206,9 +234,23 @@ export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
           </button>
         </div>
 
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Tap any brief for full timeline, documents &amp; fee ledger
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="date"
+            value={customDate}
+            onChange={(e) => {
+              if (e.target.value) {
+                setCustomDate(e.target.value);
+                setActiveTab('custom');
+              }
+            }}
+            aria-label="Pick cause list date"
+            className="h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0c1b33] text-xs font-mono tabular-nums text-slate-800 dark:text-slate-100"
+          />
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Tap any brief for full timeline, documents &amp; fee ledger
+          </span>
+        </div>
       </div>
 
       {/* Cause List Cards */}
@@ -220,6 +262,8 @@ export const DashboardCauseList: React.FC<DashboardCauseListProps> = ({
               ? 'No hearings listed for today'
               : activeTab === 'tomorrow'
               ? 'No hearings listed for tomorrow'
+              : activeTab === 'custom'
+              ? `No hearings listed for ${formatDateShort(customDate)}`
               : 'All past hearings have updated next dates'}
           </h3>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
